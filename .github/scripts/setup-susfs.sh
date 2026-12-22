@@ -130,7 +130,7 @@ reset_susfs_tree() {
 last_good_susfs_pin() {
   local tag url pin
   tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
-           --jq '[.[] | select(.tag_name | startswith("eroxcore-"))][0].tag_name' 2>/dev/null || true)"
+           --jq '[.[] | select((.tag_name | startswith("oss-kernel-")) or (.tag_name | startswith("eroxcore-")))][0].tag_name' 2>/dev/null || true)"
   [ -n "$tag" ] && [ "$tag" != "null" ] || return 1
   url="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" \
            --jq '[.assets[] | select(.name | startswith("BuildInfo"))][0].url' 2>/dev/null || true)"
@@ -186,7 +186,7 @@ if grep -q 'ksu_setup_preinit_file\|ksu_preinit_handle_post_execveat' "$EXEC_C";
       echo "WARNING: KernelSU sources not found; assuming no tiann preinit API." >&2
     fi
     echo "WARNING: defining KSU_NO_PREINIT in include/linux/susfs_def.h to compile out preinit calls." >&2
-    printf '\n/* EronXCore: KernelSU does not expose the tiann-style preinit API. */\n#define KSU_NO_PREINIT\n' >> "$SUSFS_DEF"
+    printf '\n/* OSS Kernel: KernelSU does not expose the tiann-style preinit API. */\n#define KSU_NO_PREINIT\n' >> "$SUSFS_DEF"
     SUSFS_PREINIT="disabled"
   fi
   awk '/#ifndef[ \t]+KSU_NO_PREINIT/ { d++ }

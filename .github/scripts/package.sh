@@ -23,7 +23,7 @@ KVER_FULL="${KVER}${KEXTRA}"
 [ -n "${SUSFS_VER:-}" ] || { echo "ERROR: susfs_ver is empty" >&2; exit 1; }
 
 SHORT_SHA="${GITHUB_SHA:0:12}"
-BASE="EronXCore-${KVER}-${SHORT_SHA}"
+BASE="OSS-Kernel-${KVER}-${SHORT_SHA}"
 echo "Artifact base: $BASE"
 
 # Pick the kernel image from the build dist. Prefer raw Image, then Image.gz, then Image.lz4.
@@ -66,7 +66,7 @@ chmod 755 "$ARTIFACT/anykernel.sh" "$ARTIFACT/META-INF/com/google/android/update
 chmod 755 "$ARTIFACT/tools/ak3-core.sh"
 
 # Update the flash-time kernel string with detected versions.
-KSTRING="EronXCore OSS Kernel ${KVER_FULL} - KSU-Next ${KSU_TAG} (${KSU_VERSION}) - SUSFS ${SUSFS_VER}"
+KSTRING="OSS Kernel ${KVER_FULL} - KSU-Next ${KSU_TAG} (${KSU_VERSION}) - SUSFS ${SUSFS_VER}"
 sed -i "s|^kernel.string=.*|kernel.string=${KSTRING}|" "$ARTIFACT/anykernel.sh"
 grep -qx "kernel.string=${KSTRING}" "$ARTIFACT/anykernel.sh"
 
@@ -74,7 +74,7 @@ grep -qx "kernel.string=${KSTRING}" "$ARTIFACT/anykernel.sh"
 printf '%s\n' \
   '+====================================+' \
   '|                                    |' \
-  '|          E r o n X C o r e         |' \
+  '|        O S S   K e r n e l         |' \
   '|        OSS Kernel by Tomkun        |' \
   '|                                    |' \
   '+====================================+' \
@@ -113,7 +113,7 @@ IN_DS="${USE_DS:-false}"
 IN_NM="${USE_NOMOUNT:-false}"
 
 cat > "$ARTIFACT/BuildInfo-$BASE.md" <<EOF
-# EronXCore OSS Kernel BuildInfo - $BASE
+# OSS Kernel BuildInfo - $BASE
 
 - Branch: ${GITHUB_REF_NAME}
 - Manifest commit: ${GITHUB_SHA} (short: ${SHORT_SHA})
@@ -146,7 +146,7 @@ done
 rm -f "$WORK_DIR/_verify_$BASE.zip"
 
 {
-  echo "## EronXCore OSS Kernel Build - $BASE"
+  echo "## OSS Kernel Build - $BASE"
   echo ""
   echo "- Device: POCO X7 Pro (rodin)"
   echo "- Kernel: ${KVER_FULL} (AOSP common ${KERNEL_REV:-unknown})"

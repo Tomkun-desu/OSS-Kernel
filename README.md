@@ -12,7 +12,7 @@ Create a directory and initialize the repo:
 
 ```bash
 mkdir oss-kernel && cd oss-kernel
-repo init -u https://github.com/Eron-Evan/kernel_manifests.git
+repo init -u https://github.com/Tomkun-desu/OSS-Kernel.git
 ```
 
 Then sync the source code:

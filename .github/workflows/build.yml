@@ -1,4 +1,4 @@
-name: EronXCore Kernel Build
+name: OSS Kernel Build
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ on:
     - cron: "0 0 */3 * *"
 
 concurrency:
-  group: eronxcore-build-${{ github.ref }}
+  group: oss-kernel-build-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -137,7 +137,7 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           mkdir -p "$WORK_DIR"
           cd "$WORK_DIR"
-          repo init -u https://github.com/Tomkun-desu/EronXCore-Kernel.git -b rodin --depth=1
+          repo init -u https://github.com/Tomkun-desu/OSS-Kernel.git -b rodin --depth=1
           for i in 1 2 3; do
             repo sync -c -j"$(nproc)" && break || { [ "$i" -eq 3 ] && exit 1; sleep 30; }
           done
@@ -241,9 +241,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.WORK_DIR }}/out/bazel/output_user_root
-          key: eronxcore-bazel-${{ github.ref_name }}-${{ github.sha }}-${{ steps.ksu.outputs.ksu_sha }}-${{ steps.susfs.outputs.susfs_commit }}-${{ steps.opts.outputs.use_ds }}-${{ steps.opts.outputs.use_nomount }}
+          key: oss-kernel-bazel-${{ github.ref_name }}-${{ github.sha }}-${{ steps.ksu.outputs.ksu_sha }}-${{ steps.susfs.outputs.susfs_commit }}-${{ steps.opts.outputs.use_ds }}-${{ steps.opts.outputs.use_nomount }}
           restore-keys: |
-            eronxcore-bazel-${{ github.ref_name }}-
+            oss-kernel-bazel-${{ github.ref_name }}-
 
       - name: Build kernel
         id: build
@@ -372,7 +372,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ env.WORK_DIR }}/out/bazel/output_user_root
-          key: eronxcore-bazel-${{ github.ref_name }}-${{ github.sha }}-${{ steps.ksu.outputs.ksu_sha }}-${{ steps.susfs.outputs.susfs_commit }}-${{ steps.opts.outputs.use_ds }}-${{ steps.opts.outputs.use_nomount }}
+          key: oss-kernel-bazel-${{ github.ref_name }}-${{ github.sha }}-${{ steps.ksu.outputs.ksu_sha }}-${{ steps.susfs.outputs.susfs_commit }}-${{ steps.opts.outputs.use_ds }}-${{ steps.opts.outputs.use_nomount }}
 
   release:
     needs: build
@@ -392,17 +392,17 @@ jobs:
           name: kernel-${{ needs.build.outputs.artifact_name }}
           path: dist
 
-      - name: Delete previous EronXCore releases and tags
+      - name: Delete previous OSS Kernel releases and tags
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mapfile -t REL_TAGS < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' | grep '^eroxcore-' || true)
+          mapfile -t REL_TAGS < <(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' | grep -E '^(oss-kernel|eroxcore)-' || true)
           for T in "${REL_TAGS[@]}"; do
             echo "Deleting previous release: $T"
             gh release delete "$T" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
           done
-          mapfile -t REMOTE_TAGS < <(git ls-remote --tags --refs origin 'eroxcore-*' | awk '{print $2}' | sed 's#refs/tags/##' || true)
+          mapfile -t REMOTE_TAGS < <(git ls-remote --tags --refs origin 'oss-kernel-*' 'eroxcore-*' | awk '{print $2}' | sed 's#refs/tags/##' || true)
           for T in "${REMOTE_TAGS[@]}"; do
             echo "Deleting leftover tag: $T"
             git push origin ":refs/tags/$T" || true
@@ -424,14 +424,14 @@ jobs:
           USE_NOMOUNT: ${{ needs.build.outputs.use_nomount }}
         run: |
           set -euo pipefail
-          TAG="eroxcore-latest"
+          TAG="oss-kernel-latest"
           ZIP="dist/${ARTIFACT_NAME}.zip"
           SHA="dist/${ARTIFACT_NAME}.zip.sha256"
           INFO="dist/BuildInfo-${ARTIFACT_NAME}.md"
           test -s "$ZIP"
           test -s "$SHA"
           test -s "$INFO"
-          TITLE="EronXCore OSS Kernel ${KVER:-6.6} - KSU-Next ${KSU_TAG} (${KSU_VERSION}) - SUSFS ${SUSFS_VER}"
+          TITLE="OSS Kernel ${KVER:-6.6} - KSU-Next ${KSU_TAG} (${KSU_VERSION}) - SUSFS ${SUSFS_VER}"
           if [ "$USE_DS" = "true" ]; then TITLE="${TITLE} - Droidspaces ${DS_VER}"; fi
           if [ "$USE_NOMOUNT" = "true" ]; then TITLE="${TITLE} - NoMount ${NM_VER}"; fi
           NOTES="dist/ReleaseNotes.md"

@@ -53,7 +53,7 @@ if max(decl_n, macro_n) >= 6:
     print("kernel already routes bsg_setup_queue(..., reply_len); device tree left unchanged")
     sys.exit(0)
 
-marker = "EronXCore: enlarge ARPMB reply buffer"
+marker = "OSS Kernel: enlarge ARPMB reply buffer"
 if marker in ctext:
     status_file.write_text("patched\n")
     print("device compatibility patch already present")
@@ -81,7 +81,7 @@ if anchor not in ctext:
     sys.exit("ERROR: bsg_reply initialization not found in ufs_bsg_request")
 
 insert = (
-    "\t/* EronXCore: enlarge ARPMB reply buffer for AOSP 6.6 bsg-lib. */\n"
+    "\t/* OSS Kernel: enlarge ARPMB reply buffer for AOSP 6.6 bsg-lib. */\n"
     "\tif (bsg_request->msgcode == UPIU_TRANSACTION_ARPMB_CMD) {\n"
     "\t\tbsg_reply = kzalloc(sizeof(struct ufs_rpmb_reply), GFP_KERNEL);\n"
     "\t\tif (!bsg_reply)\n"
@@ -105,7 +105,7 @@ case "$(cat "$STATUS_FILE")" in
     ;;
   patched)
     grep -q 'bsg_setup_queue(bsg_dev, dev_name(bsg_dev), ufs_bsg_request, NULL, 0);' "$MI_BSG"
-    grep -q 'EronXCore: enlarge ARPMB reply buffer' "$MI_BSG"
+    grep -q 'OSS Kernel: enlarge ARPMB reply buffer' "$MI_BSG"
     grep -q 'kzalloc(sizeof(struct ufs_rpmb_reply), GFP_KERNEL)' "$MI_BSG"
     echo "mi_ufs bsg patch applied and verified"
     ;;
