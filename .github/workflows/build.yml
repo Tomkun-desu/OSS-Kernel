@@ -54,7 +54,7 @@ env:
   WORK_DIR: ${{ github.workspace }}/workspace
   ARTIFACT_DIR: ${{ github.workspace }}/artifact
   DIST_DIR: ${{ github.workspace }}/dist
-  KERNEL_REV: android15-6.6-lts @ 6.6.163 (564c09f7bf21)
+  KERNEL_REV: android15-6.6-lts @ 6.6.166 (560b5a4e0cc5)
 
 jobs:
   build:
@@ -156,12 +156,12 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Workspace ready at $WORK_DIR"
 
-      - name: Pin kernel/common to 6.6.163 (Eron line)
+      - name: Pin kernel/common to 6.6.166 (Eron line)
         id: kpin
         run: |
           set -euo pipefail
           K="$WORK_DIR/kernel-6.6"
-          SHA="564c09f7bf21056f6d13be43be5523fdb91d5cb9"
+          SHA="560b5a4e0cc57d85e49216df185fb0e9c273b748"
           cur="$(git -C "$K" rev-parse HEAD 2>/dev/null || true)"
           if [ "$cur" = "$SHA" ]; then
             echo "kernel/common already at $SHA"
@@ -179,7 +179,7 @@ jobs:
             done
             if [ "$pinned" != true ]; then
               echo "git fetch by SHA unavailable; downloading gitiles archive for $SHA"
-              TMP="$RUNNER_TEMP/kernel-common-163.tar.gz"
+              TMP="$RUNNER_TEMP/kernel-common-166.tar.gz"
               curl -fsSL --retry 5 --retry-delay 5 -o "$TMP" \
                 "https://android.googlesource.com/kernel/common/+archive/$SHA.tar.gz"
               find "$K" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
@@ -190,8 +190,8 @@ jobs:
           fi
           grep -q '^VERSION = 6$' "$K/Makefile" || { echo "ERROR: kernel/common VERSION mismatch" >&2; exit 1; }
           grep -q '^PATCHLEVEL = 6$' "$K/Makefile" || { echo "ERROR: kernel/common PATCHLEVEL mismatch" >&2; exit 1; }
-          grep -q '^SUBLEVEL = 163$' "$K/Makefile" || { echo "ERROR: kernel/common is not 6.6.163" >&2; exit 1; }
-          echo "kernel/common pinned to 6.6.163 (tree sha $SHA)"
+          grep -q '^SUBLEVEL = 166$' "$K/Makefile" || { echo "ERROR: kernel/common is not 6.6.166" >&2; exit 1; }
+          echo "kernel/common pinned to 6.6.166 (tree sha $SHA)"
           echo "kernel_sha=$SHA" >> "$GITHUB_OUTPUT"
 
       - name: Set up KernelSU-Next

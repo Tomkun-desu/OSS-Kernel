@@ -16,7 +16,7 @@
     <linkfile src="kleaf/bazel.WORKSPACE" dest="WORKSPACE" />
   </project>
   <project path="build/bazel_common_rules" name="platform/build/bazel_common_rules" groups="ddk" />
-  <!-- android15-6.6-lts = Eron's OSS line; CI pins the kernel-6.6 tree to 6.6.163 (564c09f7bf21) right after sync -->
+  <!-- android15-6.6-lts = Eron's OSS line; CI pins the kernel-6.6 tree to 6.6.166 (560b5a4e0cc5) right after sync -->
   <project path="kernel-6.6" name="kernel/common" revision="android15-6.6-lts" />
   <!-- Uncomment for local testing only -->
   <!-- project path="kernel/tests" name="kernel/tests" revision="main-kernel" clone-depth="1" / -->
