@@ -295,6 +295,9 @@ jobs:
           }
           require_y CONFIG_KSU
           for sym in \
+            CONFIG_DEBUG_INFO_BTF \
+            CONFIG_MODULE_ALLOW_BTF_MISMATCH \
+            CONFIG_UAPI_HEADER_TEST \
             CONFIG_KSU_SUSFS \
             CONFIG_KSU_SUSFS_SUS_PATH \
             CONFIG_KSU_SUSFS_SUS_MOUNT \

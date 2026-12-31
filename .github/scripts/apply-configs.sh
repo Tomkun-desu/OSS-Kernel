@@ -75,6 +75,7 @@ if [ "${USE_DS:-false}" = "true" ]; then
   # AOSP's POST_DEFCONFIG_CMDS=check_defconfig still matches the defconfig.
   GKI_DEFCONFIG="$WORK_DIR/kernel-6.6/arch/arm64/configs/gki_defconfig"
   test -s "$GKI_DEFCONFIG"
+  cp "$GKI_DEFCONFIG" "$RUNNER_TEMP/gki.orig.defconfig"
   for sym in "${DS_REQUIRED[@]}" "${DS_EXTRA[@]}"; do
     set_cfg_file "$GKI_DEFCONFIG" "${sym}=y"
   done
@@ -115,6 +116,66 @@ if [ "${USE_DS:-false}" = "true" ]; then
   }
   make -s -C "$WORK_DIR/kernel-6.6" O="$KOUT" ARCH=arm64 LLVM=1 savedefconfig
   test -s "$KOUT/defconfig"
+
+  # The runner's plain `make savedefconfig` lacks pahole/installed headers, so
+  # Kconfig drops environment-gated options (DEBUG_INFO_BTF, UAPI_HEADER_TEST)
+  # that Kleaf's toolchain enables. Restore only those known symbols from the
+  # original defconfig; other missing symbols are defaults savedefconfig omits.
+  python3 - "$RUNNER_TEMP/gki.orig.defconfig" "$KOUT/defconfig" <<'PY'
+import sys
+from pathlib import Path
+
+RESTORE = {
+    "CONFIG_DEBUG_INFO_BTF",
+    "CONFIG_MODULE_ALLOW_BTF_MISMATCH",
+    "CONFIG_UAPI_HEADER_TEST",
+}
+
+def cfg_lines(path):
+    out = []
+    for raw in Path(path).read_text().splitlines():
+        line = raw.strip()
+        if line.startswith("CONFIG_") or line.startswith("# CONFIG_"):
+            out.append(line)
+    return out
+
+def sym(line):
+    if line.startswith("# CONFIG_"):
+        return line[2:].split(" ", 1)[0]
+    return line.split("=", 1)[0]
+
+orig_path, new_path = sys.argv[1:3]
+orig = cfg_lines(orig_path)
+new = cfg_lines(new_path)
+present = {sym(line) for line in new}
+to_restore = {sym(line) for line in orig} & RESTORE
+if not to_restore:
+    sys.exit("ERROR: none of the expected BTF/UAPI symbols found in original gki_defconfig")
+
+for i, line in enumerate(orig):
+    s = sym(line)
+    if s not in to_restore or s in present:
+        continue
+    anchor = next((x for x in orig[i + 1:] if sym(x) in present), None)
+    if anchor is not None:
+        new.insert(new.index(anchor), line)
+    else:
+        prev = next((x for x in reversed(orig[:i]) if sym(x) in present), None)
+        if prev is not None:
+            new.insert(new.index(prev) + 1, line)
+        else:
+            new.append(line)
+    present.add(s)
+
+Path(new_path).write_text("\n".join(new) + "\n")
+PY
+
+  for sym in CONFIG_DEBUG_INFO_BTF CONFIG_MODULE_ALLOW_BTF_MISMATCH CONFIG_UAPI_HEADER_TEST; do
+    grep -qx "${sym}=y" "$KOUT/defconfig" || {
+      echo "ERROR: ${sym} lost from savedefconfig" >&2
+      exit 1
+    }
+  done
   cp "$KOUT/defconfig" "$GKI_DEFCONFIG"
   echo "===== effective gki Droidspaces config ====="
   grep -E '^(CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|PID_NS|DEVTMPFS|NETFILTER_XT_MATCH_ADDRTYPE|IP6_NF_NAT|IP6_NF_TARGET_MASQUERADE|MACVLAN|TMPFS_POSIX_ACL|TMPFS_XATTR)=y|# CONFIG_USER_NS is not set)' "$KOUT/.config" || true
