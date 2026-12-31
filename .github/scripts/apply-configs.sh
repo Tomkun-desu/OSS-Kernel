@@ -4,23 +4,26 @@ set -euo pipefail
 RODIN_CONFIG="$WORK_DIR/kernel_device_modules-6.6/kernel/configs/rodin.config"
 test -s "$RODIN_CONFIG"
 
-set_cfg() {
-  local line="$1" sym
+set_cfg_file() {
+  local file="$1" line="$2" sym
   case "$line" in
     '# CONFIG_'*' is not set')
       sym="${line#'# '}"; sym="${sym%' is not set'}"
-      sed -i "/^# ${sym} is not set$/d; /^${sym}=/d" "$RODIN_CONFIG"
       ;;
     CONFIG_*=*)
       sym="${line%%=*}"
-      sed -i "/^# ${sym} is not set$/d; /^${sym}=/d" "$RODIN_CONFIG"
       ;;
     *)
       echo "ERROR: unexpected config line: $line" >&2
       exit 1
       ;;
   esac
-  printf '%s\n' "$line" >> "$RODIN_CONFIG"
+  sed -i "/^# ${sym} is not set$/d; /^${sym}=/d" "$file"
+  printf '%s\n' "$line" >> "$file"
+}
+
+set_cfg() {
+  set_cfg_file "$RODIN_CONFIG" "$1"
 }
 
 # KernelSU-Next + SUSFS.
@@ -43,18 +46,79 @@ done
 
 # Droidspaces-OSS IPC/namespace fragment.
 if [ "${USE_DS:-false}" = "true" ]; then
-  for sym in \
-    CONFIG_PID_NS \
-    CONFIG_SYSVIPC \
-    CONFIG_POSIX_MQUEUE \
-    CONFIG_IPC_NS \
-    CONFIG_DEVTMPFS \
-    CONFIG_BINFMT_MISC \
-    CONFIG_BINFMT_SCRIPT \
-    CONFIG_BINFMT_ELF; do
+  DS_REQUIRED=(
+    CONFIG_PID_NS
+    CONFIG_SYSVIPC
+    CONFIG_POSIX_MQUEUE
+    CONFIG_IPC_NS
+    CONFIG_DEVTMPFS
+    CONFIG_BINFMT_MISC
+    CONFIG_BINFMT_SCRIPT
+    CONFIG_BINFMT_ELF
+  )
+  DS_EXTRA=(
+    CONFIG_NETFILTER_XT_MATCH_ADDRTYPE
+    CONFIG_IP6_NF_NAT
+    CONFIG_IP6_NF_TARGET_MASQUERADE
+    CONFIG_MACVLAN
+    CONFIG_TMPFS_POSIX_ACL
+    CONFIG_TMPFS_XATTR
+  )
+  for sym in "${DS_REQUIRED[@]}" "${DS_EXTRA[@]}"; do
     set_cfg "${sym}=y"
   done
   set_cfg "# CONFIG_USER_NS is not set"
+
+  # The kernel Image is built from kernel-6.6/arch/arm64/configs/gki_defconfig
+  # alone (the ack build config skips DEFCONFIG_OVERLAYS), so the device-modules
+  # overlay never reaches it. Edit gki_defconfig in place and re-minimize it so
+  # AOSP's POST_DEFCONFIG_CMDS=check_defconfig still matches the defconfig.
+  GKI_DEFCONFIG="$WORK_DIR/kernel-6.6/arch/arm64/configs/gki_defconfig"
+  test -s "$GKI_DEFCONFIG"
+  for sym in "${DS_REQUIRED[@]}" "${DS_EXTRA[@]}"; do
+    set_cfg_file "$GKI_DEFCONFIG" "${sym}=y"
+  done
+  set_cfg_file "$GKI_DEFCONFIG" "# CONFIG_USER_NS is not set"
+
+  KOUT="$RUNNER_TEMP/gki-savedefconfig"
+  rm -rf "$KOUT"
+  mkdir -p "$KOUT"
+  CLANG_VERSION="$(sed -n 's/^CLANG_VERSION=//p' "$WORK_DIR/kernel-6.6/build.config.constants" 2>/dev/null | head -n1)"
+  CLANG_BIN="$WORK_DIR/prebuilts/clang/host/linux-x86/clang-${CLANG_VERSION}/bin"
+  if [ -z "$CLANG_VERSION" ] || [ ! -x "$CLANG_BIN/clang" ]; then
+    CLANG_BIN="$(ls -d "$WORK_DIR"/prebuilts/clang/host/linux-x86/clang-*/bin 2>/dev/null | head -n1 || true)"
+  fi
+  if [ -n "$CLANG_BIN" ] && [ -d "$CLANG_BIN" ]; then
+    export PATH="$CLANG_BIN:$PATH"
+  fi
+  if [ -d "$WORK_DIR/build/kernel/build-tools/path/linux-x86" ]; then
+    export PATH="$WORK_DIR/build/kernel/build-tools/path/linux-x86:$PATH"
+  fi
+  make -s -C "$WORK_DIR/kernel-6.6" O="$KOUT" ARCH=arm64 LLVM=1 gki_defconfig
+  for sym in "${DS_REQUIRED[@]}" "${DS_EXTRA[@]}"; do
+    grep -qx "${sym}=y" "$KOUT/.config" || {
+      echo "ERROR: ${sym}=y missing from gki_defconfig result" >&2
+      exit 1
+    }
+  done
+  grep -qx '# CONFIG_USER_NS is not set' "$KOUT/.config" || {
+    echo "ERROR: CONFIG_USER_NS must stay disabled" >&2
+    exit 1
+  }
+  grep -qx '# CONFIG_CFS_BANDWIDTH is not set' "$KOUT/.config" || {
+    echo "ERROR: CONFIG_CFS_BANDWIDTH must stay disabled on GKI" >&2
+    exit 1
+  }
+  grep -qx '# CONFIG_CGROUP_PIDS is not set' "$KOUT/.config" || {
+    echo "ERROR: CONFIG_CGROUP_PIDS must stay disabled on GKI" >&2
+    exit 1
+  }
+  make -s -C "$WORK_DIR/kernel-6.6" O="$KOUT" ARCH=arm64 LLVM=1 savedefconfig
+  test -s "$KOUT/defconfig"
+  cp "$KOUT/defconfig" "$GKI_DEFCONFIG"
+  echo "===== effective gki Droidspaces config ====="
+  grep -E '^(CONFIG_(SYSVIPC|POSIX_MQUEUE|IPC_NS|PID_NS|DEVTMPFS|NETFILTER_XT_MATCH_ADDRTYPE|IP6_NF_NAT|IP6_NF_TARGET_MASQUERADE|MACVLAN|TMPFS_POSIX_ACL|TMPFS_XATTR)=y|# CONFIG_USER_NS is not set)' "$KOUT/.config" || true
+  echo "===== end effective gki config ====="
 fi
 
 # NoMount.

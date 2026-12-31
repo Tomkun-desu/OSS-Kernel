@@ -15,7 +15,7 @@ on:
           - None
         default: Release
       use_ds:
-        description: "Enable Droidspaces-OSS (SYSVIPC kABI fix + IPC configs)"
+        description: "Enable Droidspaces-OSS (SYSVIPC kABI fix + GKI configs)"
         type: boolean
         default: true
       use_nomount:
@@ -43,7 +43,7 @@ on:
         type: string
         default: ""
   schedule:
-    - cron: "0 0 */3 * *"
+    - cron: "0 0 * * *"
 
 concurrency:
   group: oss-kernel-build-${{ github.ref }}
@@ -270,15 +270,26 @@ jobs:
       - name: Verify final config and image
         run: |
           set -euo pipefail
-          CFG="$(find "$WORK_DIR/out" -path '*kernel_aarch64_config/out_dir/.config' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
-          if [ -z "$CFG" ]; then
-            CFG="$(find "$WORK_DIR/out" -name '.config' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
-          fi
-          [ -n "$CFG" ] && [ -f "$CFG" ] || { echo "ERROR: final kernel .config not found" >&2; exit 1; }
-          echo "Final config: $CFG"
-          grep -E '^(CONFIG_(KSU|NOMOUNT|SYSVIPC|PID_NS|IPC_NS|POSIX_MQUEUE|USER_NS|BINFMT|DEVTMPFS)|# CONFIG_USER_NS)' "$CFG" | head -120 || true
+          DIST="$WORK_DIR/out/mgk_64_k66/dist"
+          test -d "$DIST" || { echo "ERROR: dist directory missing: $DIST" >&2; exit 1; }
+          find "$DIST" -maxdepth 1 -type f -name 'Image*' -printf '%10s  %f\n' | sort -k2
+          echo "dist files: $(find "$DIST" -maxdepth 1 -type f | wc -l)"
+          IMAGE=""
+          for f in Image.gz Image Image.lz4 Image.gz-dtb; do
+            if [ -s "$DIST/$f" ]; then IMAGE="$DIST/$f"; break; fi
+          done
+          [ -n "$IMAGE" ] || { echo "ERROR: no kernel image found in $DIST" >&2; exit 1; }
+          echo "Kernel image: $IMAGE"
+          IMG_CFG="$RUNNER_TEMP/image.config"
+          sh "$WORK_DIR/kernel-6.6/scripts/extract-ikconfig" "$IMAGE" > "$IMG_CFG"
+          test -s "$IMG_CFG" || { echo "ERROR: could not extract embedded kernel config from $IMAGE" >&2; exit 1; }
+          echo "Embedded image config: $(wc -l < "$IMG_CFG") lines"
+          grep -E '^(CONFIG_(KSU|NOMOUNT|SYSVIPC|PID_NS|IPC_NS|POSIX_MQUEUE|USER_NS|BINFMT|DEVTMPFS|NETFILTER_XT_MATCH_ADDRTYPE|IP6_NF_NAT|IP6_NF_TARGET_MASQUERADE|MACVLAN|TMPFS_POSIX_ACL|TMPFS_XATTR|CFS_BANDWIDTH|CGROUP_PIDS)|# CONFIG_(USER_NS|CFS_BANDWIDTH|CGROUP_PIDS))' "$IMG_CFG" | head -120 || true
           require_y() {
-            grep -qxF "$1=y" "$CFG" || { echo "ERROR: missing $1=y in final .config" >&2; exit 1; }
+            grep -qxF "$1=y" "$IMG_CFG" || { echo "ERROR: missing $1=y in image-embedded config" >&2; exit 1; }
+          }
+          require_n() {
+            grep -qxF "# $1 is not set" "$IMG_CFG" || { echo "ERROR: expected $1 to be disabled in image-embedded config" >&2; exit 1; }
           }
           require_y CONFIG_KSU
           for sym in \
@@ -296,22 +307,19 @@ jobs:
           if [ "${{ steps.opts.outputs.use_ds }}" = "true" ]; then
             for sym in \
               CONFIG_PID_NS CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS \
-              CONFIG_DEVTMPFS CONFIG_BINFMT_MISC CONFIG_BINFMT_SCRIPT CONFIG_BINFMT_ELF; do
+              CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE \
+              CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE \
+              CONFIG_MACVLAN CONFIG_TMPFS_POSIX_ACL CONFIG_TMPFS_XATTR \
+              CONFIG_BINFMT_MISC CONFIG_BINFMT_SCRIPT CONFIG_BINFMT_ELF; do
               require_y "$sym"
             done
-            grep -qxF '# CONFIG_USER_NS is not set' "$CFG" || { echo "ERROR: CONFIG_USER_NS must be disabled" >&2; exit 1; }
+            require_n CONFIG_USER_NS
+            require_n CONFIG_CFS_BANDWIDTH
+            require_n CONFIG_CGROUP_PIDS
           fi
           if [ "${{ steps.opts.outputs.use_nomount }}" = "true" ]; then
             require_y CONFIG_NOMOUNT
           fi
-          DIST="$WORK_DIR/out/mgk_64_k66/dist"
-          test -d "$DIST" || { echo "ERROR: dist directory missing: $DIST" >&2; exit 1; }
-          find "$DIST" -maxdepth 1 -type f -name 'Image*' -printf '%10s  %f\n' | sort -k2
-          echo "dist files: $(find "$DIST" -maxdepth 1 -type f | wc -l)"
-          for f in Image Image.gz Image.lz4 Image.gz-dtb; do
-            if [ -s "$DIST/$f" ]; then echo "Found kernel image: $DIST/$f"; break; fi
-          done
-          find "$DIST" -maxdepth 1 -name 'Image*' -size +0c | grep -q . || { echo "ERROR: no kernel image found in $DIST" >&2; exit 1; }
 
       - name: Package AnyKernel3 flashable zip
         id: pkg
