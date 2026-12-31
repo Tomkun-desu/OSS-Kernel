@@ -42,8 +42,10 @@ on:
         description: "NoMount pin (40-char sha). Empty = floating dev tip"
         type: string
         default: ""
-  schedule:
-    - cron: "0 0 * * *"
+  # Nightly schedule paused while the floating KernelSU-Next and NoMount
+  # tips are unstable on rodin (2026-12-31 bootloop).
+  # schedule:
+  #   - cron: "0 0 * * *"
 
 concurrency:
   group: oss-kernel-build-${{ github.ref }}
